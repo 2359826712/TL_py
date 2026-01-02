@@ -1,0 +1,142 @@
+# game_task.py
+import importlib
+import os
+import time  
+import traceback
+from quest import task
+import random
+
+
+def loop(tl_api):
+
+    if tl_api.is_game_window_present() == False:
+        print("游戏窗口不存在，退出进程")
+        return
+    
+    # 设置游戏窗口
+    tl_api.set_game_window()
+
+    # 进入游戏
+    tl_api.join_game()
+    # tl_api.obs_api.sim_key_input(tl_api.obs_api.get_vk_code("s"), 1)
+    # time.sleep(3)
+    # print(22222)
+    # tl_api.obs_api.sim_key_input(tl_api.obs_api.get_vk_code("s"), 0)
+    # time.sleep(100)
+    
+    # 检查游戏配置
+    if not tl_api.check_game_config():
+        tl_api.kill_game()
+        tl_api.uninit_game_window()
+        return
+
+    #清理提示界面
+    tl_api.clear_tips_ui()
+
+    # 清理剧情ui
+    tl_api.close_animation_ui()
+
+    # 清理剧情
+    tl_api.clear_animation("f")      
+
+    # 自定义任务表
+    task_list = list(task.task_list)
+
+    # 记录任务标签
+    current_quest = ""
+    current_number = 0
+    #执行任务逻辑
+    my_level = tl_api.get_account_info()[4]
+    last_time = time.time()
+    refresh_count = 0
+    last_x = tl_api.af_api.api_GetLocalPlayer().m_x
+    last_y = tl_api.af_api.api_GetLocalPlayer().m_y
+    last_z = tl_api.af_api.api_GetLocalPlayer().m_z
+    while True:
+        # 超时处理
+        if time.time() - last_time > 300:
+            if tl_api.sleep_time_out(last_x, last_y, last_z):
+                tl_api.kill_game()
+                return
+            last_time = time.time()
+            last_x = tl_api.af_api.api_GetLocalPlayer().m_x
+            last_y = tl_api.af_api.api_GetLocalPlayer().m_y
+            last_z = tl_api.af_api.api_GetLocalPlayer().m_z
+
+        
+        
+
+        # 游戏掉线, 重新进入游戏
+        if tl_api.is_game_disconnected():
+            tl_api.kill_game()
+            time.sleep(3)
+            return
+        
+        # 死亡复活
+        if tl_api.af_api.api_GetLocalPlayer() and tl_api.af_api.api_GetLocalPlayer().m_hp == 0:
+            tl_api.is_player_death()
+            time.sleep(2)
+            continue
+        
+        # 取消界面
+        if tl_api.clear_tips_ui():
+            continue
+
+        try:
+            # 判断等级任务是否移除列表
+            tl_api.remove_level_task(task_list)
+
+            # 判断特定任务是否完成
+            my_task, task_id = tl_api.designated_task()
+
+            # 获取任务名和子任务id
+            if my_task and task_id:
+                quest_name, quest_number = my_task, task_id
+            else:
+                quest_name, quest_number = tl_api.find_task_by_name(task_list)
+
+            if quest_name == None and quest_number == None:
+                return
+            
+            # 判断是否执行40以后的任务
+            if tl_api.af_api.api_GetLocalPlayer().m_level < 40:
+                # 文本记录任务完成时间
+                if current_quest != quest_name:
+                    current_quest = quest_name
+                    refresh_count = 0
+                    write_text = f"{tl_api.af_api.api_GetLocalPlayer().m_utf8name}...{tl_api.clear_text(quest_name)}"
+                    tl_api.write_account_log(write_text, tl_api.af_api.api_GetLocalPlayer().m_level)
+                if current_number != quest_number:
+                    current_number = quest_number
+                    refresh_count = 0
+
+                # 判断任务刷新次数
+                refresh_count += 1
+                # print(refresh_count, 111111111111111111111)
+                if refresh_count > 300:
+                    print("游戏画面卡住？ 随机移动")
+                    key_list = ["w", "a", "s", "d"]
+                    my_key = random.choice(key_list)
+                    tl_api.click_keyboard(my_key, 1)
+                    time.sleep(0.1)
+                    tl_api.click_keyboard(my_key, 2)
+                    time.sleep(0.1)
+                    refresh_count = 0
+            if tl_api.af_api.api_GetLocalPlayer().m_level >= 40:
+                # print("\n 执行天文台委托任务 \n ")
+                quest_name, quest_number = "Z_Run_Costom_Quest", 1
+
+            # 执行任务
+            # quest_name, quest_number = "Sand_for_Engraving_Magic_Schema", 2
+            if quest_name:
+                questname = tl_api.clear_text(quest_name)
+                # print(questname)
+                print(f'开始执行任务：{questname} - - {quest_number}')
+                tasks_module = importlib.import_module(f"quest.my_quests.{questname}")
+                tasks_module.execute_tasks(quest_number, tl_api)  # 任务模块中有 execute_tasks 方法执行任务
+                
+        except Exception as e:
+            print(f"发生了一个错误: {e}")
+            traceback.print_exc()
+            return
+        time.sleep(0.1)

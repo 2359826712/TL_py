@@ -1,0 +1,23 @@
+{
+    "主线": [
+        {
+            "account": "qwertyuiioo",
+            "config": "conf_141810.json",
+            "password": "123456"
+        }
+    ],
+    "未分组": [
+        {
+            "account": "账号",
+            "config": "配置文件",
+            "password": "密码"
+        }
+    ],
+    "组别": [
+        {
+            "account": "账号",
+            "config": "配置文件",
+            "password": "密码"
+        }
+    ]
+}
